@@ -44,7 +44,7 @@ Desktop is keyboard-driven; on-screen touch controls appear automatically on tou
 | START — save menu | **Enter** |
 | SELECT — inventory | **I** or **E** |
 
-At the title screen, press **Enter** to begin, type a name, pick a character, and play. Progress is saved to browser `localStorage` save slots.
+At the title screen, press **Enter** to begin, type a name, pick a character, and play. Progress is saved to browser `localStorage` save slots. **Backup**, in the START menu and below the slots, downloads all three as one file and restores them from it.
 
 ---
 
@@ -67,7 +67,7 @@ js/
   engine/                input, camera, collision
   entities/              player, enemy, npc, breakable
   rendering/             renderer, sprites, hud, dialogue
-  systems/               combat, inventory, shop, puzzle, saveSystem
+  systems/               combat, inventory, shop, puzzle, saveSystem, backup
   world/                 the maps (one module per area) + levels.js registry
   data/                  tileTypes, items, npcs, characters
   state/                 gameState (the state machine)

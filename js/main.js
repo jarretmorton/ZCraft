@@ -28,10 +28,11 @@ import { aabbOverlap } from './engine/collision.js';
 import { itemDefs } from './data/items.js';
 import { music } from './audio/music.js';
 import { saveSystem } from './systems/saveSystem.js';
+import { openBackupPanel } from './rendering/backupPanel.js';
 import { LEVELS, getLevel, levelIdFromFlags } from './world/levels.js';
 import { installDebugHook, debugEnabled } from './engine/debugHook.js';
 
-export const VERSION = '1.6.0';
+export const VERSION = '1.7.0';
 
 const TICK_RATE = 1000 / 60;
 let lastTime = 0;
@@ -113,23 +114,19 @@ let currentSaveSlot = 0;
 let playerName = '';
 
 // Name entry state
+const NAME_ENTRY_BACKUP_ROW = 3; // below the three slots, so lost games can come back before a new one starts
 let nameEntrySelectedSlot = 0;
 let nameEntryTyping = false;
 let nameEntryText = '';
 let nameEntryEraseSlot = -1; // >=0 when awaiting erase confirmation
 
-// Save menu state (pause → save/restore/export/import/cancel)
-const SAVE_MENU_OPTIONS = ['Save Game', 'Restore', 'Export Code', 'Import Code', 'Cancel'];
+// Save menu state (pause → save/load/backup/cancel)
+const SAVE_MENU_OPTIONS = ['Save Game', 'Load Game', 'Backup', 'Cancel'];
 let saveMenuOption = 0;
 
 // Save/restore slot selection
 let selectedSlot = 0;
-let saveSlotContext = 'save'; // 'save' | 'restore' | 'export' | 'import'
-
-// Transient feedback line on the slot picker (export/import results)
-let codeMessage = '';
-let codeMessageTimer = 0;
-const CODE_MESSAGE_DURATION = 180; // frames (~3s at 60fps)
+let saveSlotContext = 'save'; // 'save' | 'restore'
 
 // On-screen keyboard flash feedback
 let kbFlashKey = null;
@@ -431,13 +428,8 @@ function update() {
             updateRestoreSlots();
             break;
 
-        case States.EXPORT_SLOTS:
-            updateExportSlots();
-            break;
-
-        case States.IMPORT_SLOTS:
-            updateImportSlots();
-            break;
+        case States.BACKUP:
+            break; // the Backup screen is HTML and handles itself
     }
 }
 
@@ -2364,11 +2356,13 @@ function updateNameEntry() {
                 nameEntryEraseSlot = -1;
             }
         } else {
-            if (input.upPressed) nameEntrySelectedSlot = (nameEntrySelectedSlot - 1 + 3) % 3;
-            if (input.downPressed) nameEntrySelectedSlot = (nameEntrySelectedSlot + 1) % 3;
+            if (input.upPressed) nameEntrySelectedSlot = (nameEntrySelectedSlot - 1 + 4) % 4;
+            if (input.downPressed) nameEntrySelectedSlot = (nameEntrySelectedSlot + 1) % 4;
             if (input.action || input.start) {
                 const slots = saveSystem.getAllSlots();
-                if (slots[nameEntrySelectedSlot]) {
+                if (nameEntrySelectedSlot === NAME_ENTRY_BACKUP_ROW) {
+                    openBackup();
+                } else if (slots[nameEntrySelectedSlot]) {
                     performRestore(nameEntrySelectedSlot);
                 } else {
                     nameEntryTyping = true;
@@ -2397,8 +2391,6 @@ function updateSaveMenu() {
     if (input.downPressed) saveMenuOption = (saveMenuOption + 1) % n;
     if (input.action || input.start) {
         selectedSlot = 0;
-        codeMessage = '';
-        codeMessageTimer = 0;
         if (saveMenuOption === 0) {
             saveSlotContext = 'save';
             gameState.change(States.SAVE_SLOTS);
@@ -2406,11 +2398,7 @@ function updateSaveMenu() {
             saveSlotContext = 'restore';
             gameState.change(States.RESTORE_SLOTS);
         } else if (saveMenuOption === 2) {
-            saveSlotContext = 'export';
-            gameState.change(States.EXPORT_SLOTS);
-        } else if (saveMenuOption === 3) {
-            saveSlotContext = 'import';
-            gameState.change(States.IMPORT_SLOTS);
+            openBackup();
         } else {
             gameState.change(States.PLAYING);
         }
@@ -2446,60 +2434,15 @@ function updateRestoreSlots() {
     }
 }
 
-function setCodeMessage(text) {
-    codeMessage = text;
-    codeMessageTimer = CODE_MESSAGE_DURATION;
-}
-
-function tickCodeMessage() {
-    if (codeMessageTimer > 0 && --codeMessageTimer === 0) codeMessage = '';
-}
-
-function updateExportSlots() {
-    tickCodeMessage();
-    if (input.upPressed) selectedSlot = (selectedSlot - 1 + 3) % 3;
-    if (input.downPressed) selectedSlot = (selectedSlot + 1) % 3;
-    if (input.action || input.start) {
-        const code = saveSystem.exportSlot(selectedSlot);
-        if (!code) {
-            setCodeMessage('Slot is empty - nothing to export.');
-        } else {
-            // Best-effort clipboard copy. Safari only honours this inside the
-            // user gesture itself, and we are a frame later in rAF, so treat
-            // the prompt below as the real delivery mechanism, not a fallback.
-            try { navigator.clipboard?.writeText(code).catch(() => {}); } catch { /* prompt covers it */ }
-            window.prompt('Save code for SLOT ' + (selectedSlot + 1) + ' - copy this:', code);
-            input.releaseAll();
-            setCodeMessage('Copy it, then Import on the other one.');
-        }
-    }
-    if (input.cancel) {
-        codeMessage = '';
-        gameState.change(States.SAVE_MENU);
-    }
-}
-
-function updateImportSlots() {
-    tickCodeMessage();
-    if (input.upPressed) selectedSlot = (selectedSlot - 1 + 3) % 3;
-    if (input.downPressed) selectedSlot = (selectedSlot + 1) % 3;
-    if (input.action || input.start) {
-        const existing = saveSystem.getSlot(selectedSlot);
-        const warning = existing ? ' (overwrites ' + existing.name + ')' : '';
-        const code = window.prompt('Paste save code into SLOT ' + (selectedSlot + 1) + warning + ':');
+// Opens the Backup screen over the current one, and comes back to it.
+function openBackup() {
+    const from = gameState.current;
+    gameState.change(States.BACKUP);
+    input.releaseAll();
+    openBackupPanel(() => {
         input.releaseAll();
-        if (code === null) {
-            // Cancelled the prompt; leave the slot alone.
-        } else if (saveSystem.importCode(selectedSlot, code)) {
-            setCodeMessage('Imported! Use Restore to load it.');
-        } else {
-            setCodeMessage('That code was not valid.');
-        }
-    }
-    if (input.cancel) {
-        codeMessage = '';
-        gameState.change(States.SAVE_MENU);
-    }
+        gameState.change(from);
+    });
 }
 
 // ── RENDER ──
@@ -2523,13 +2466,9 @@ function render() {
             renderCurrentScene();
             renderRestoreSlots();
             break;
-        case States.EXPORT_SLOTS:
-            renderCurrentScene();
-            renderExportSlots();
-            break;
-        case States.IMPORT_SLOTS:
-            renderCurrentScene();
-            renderImportSlots();
+        case States.BACKUP:
+            if (gameState.previous === States.NAME_ENTRY) renderNameEntry();
+            else renderCurrentScene();
             break;
         case States.PLAYING:
         case States.DIALOGUE:
@@ -3248,6 +3187,16 @@ function renderNameEntrySlots() {
         }
     }
 
+    const backupSelected = nameEntrySelectedSlot === NAME_ENTRY_BACKUP_ROW;
+    const backupY = 32 + NAME_ENTRY_BACKUP_ROW * 33;
+    ctx.fillStyle = backupSelected ? '#2a2a50' : '#1e1e38';
+    ctx.fillRect(12, backupY, VIRTUAL_WIDTH - 24, 17);
+    ctx.strokeStyle = backupSelected ? '#ffcc00' : '#444';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(12, backupY, VIRTUAL_WIDTH - 24, 17);
+    ctx.fillStyle = backupSelected ? '#ffcc00' : '#888';
+    drawSmallText(ctx, 'Backup', 18, backupY + 6);
+
     ctx.fillStyle = '#555';
     if (nameEntryEraseSlot >= 0) {
         drawSmallText(ctx, 'A:Confirm Erase  B:Cancel', VIRTUAL_WIDTH / 2 - 75, VIRTUAL_HEIGHT - 10);
@@ -3322,7 +3271,7 @@ function renderOnscreenKeyboard() {
 }
 
 function renderSaveMenu() {
-    const menuW = 110, menuH = 108;
+    const menuW = 122, menuH = 94;
     const menuX = VIRTUAL_WIDTH / 2 - menuW / 2;
     const menuY = VIRTUAL_HEIGHT / 2 - menuH / 2;
 
@@ -3363,17 +3312,7 @@ function renderSaveSlots() {
 
 function renderRestoreSlots() {
     const slots = saveSystem.getAllSlots();
-    renderSlotPicker(slots, 'Restore from Slot', true, 'Up/Down:Select  Enter:Load  X:Back');
-}
-
-function renderExportSlots() {
-    const slots = saveSystem.getAllSlots();
-    renderSlotPicker(slots, 'Export Save Code', true, 'Up/Down  Enter:Get Code  X:Back');
-}
-
-function renderImportSlots() {
-    const slots = saveSystem.getAllSlots();
-    renderSlotPicker(slots, 'Import Save Code', false, 'Up/Down  Enter:Paste  X:Back');
+    renderSlotPicker(slots, 'Load from Slot', true, 'Up/Down:Select  Enter:Load  X:Back');
 }
 
 function renderSlotPicker(slots, title, restoreMode, footer) {
@@ -3427,13 +3366,8 @@ function renderSlotPicker(slots, title, restoreMode, footer) {
         }
     }
 
-    if (codeMessage) {
-        ctx.fillStyle = '#ffcc00';
-        drawSmallText(ctx, codeMessage, boxX + 6, boxY + boxH - 12);
-    } else {
-        ctx.fillStyle = '#555';
-        drawSmallText(ctx, footer, boxX + 6, boxY + boxH - 12);
-    }
+    ctx.fillStyle = '#555';
+    drawSmallText(ctx, footer, boxX + 6, boxY + boxH - 12);
 }
 
 function renderDeathScreen() {

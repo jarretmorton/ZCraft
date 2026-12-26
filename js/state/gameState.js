@@ -13,8 +13,7 @@ export const States = {
     SAVE_MENU: 'SAVE_MENU',
     SAVE_SLOTS: 'SAVE_SLOTS',
     RESTORE_SLOTS: 'RESTORE_SLOTS',
-    EXPORT_SLOTS: 'EXPORT_SLOTS',
-    IMPORT_SLOTS: 'IMPORT_SLOTS',
+    BACKUP: 'BACKUP',
 };
 
 export const gameState = {
