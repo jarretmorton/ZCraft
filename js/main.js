@@ -32,7 +32,7 @@ import { openBackupPanel } from './rendering/backupPanel.js';
 import { LEVELS, getLevel, levelIdFromFlags } from './world/levels.js';
 import { installDebugHook, debugEnabled } from './engine/debugHook.js';
 
-export const VERSION = '1.7.0';
+export const VERSION = '1.7.1';
 
 const TICK_RATE = 1000 / 60;
 let lastTime = 0;
