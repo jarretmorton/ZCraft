@@ -44,7 +44,7 @@ Desktop is keyboard-driven; on-screen touch controls appear automatically on tou
 | START — save menu | **Enter** |
 | SELECT — inventory | **I** or **E** |
 
-At the title screen, press **Enter** to begin, type a name, pick a character, and play. Progress is saved to browser `localStorage` save slots. **Backup**, in the START menu and below the slots, downloads all three as one file and restores them from it.
+At the title screen, press **Enter** to begin, type a name, pick a character, and play. Progress is saved to browser `localStorage` save slots. **Back up** and **Restore from backup**, below the slots, download all three as one file and restore them from it.
 
 ---
 

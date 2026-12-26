@@ -1,5 +1,6 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Backup screen: one file with all three save slots, and the way back.
+// Back up and Restore from backup, the rows below the save slots: one file with
+// all three slots, and the way back.
 // ─────────────────────────────────────────────────────────────────────────────
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
@@ -12,6 +13,11 @@ const writeSlots = (page, slots) => page.evaluate((all) => all.forEach((s, i) =>
 )), slots);
 const asFile = (text) => ({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(text) });
 const click = (page, name) => page.getByRole('button', { name, exact: true }).click();
+/** Close the dialog, and wait for the game to have the keys again. */
+async function dismiss(page, name = 'OK') {
+    await click(page, name);
+    await expect.poll(() => readState(page).then(s => s.gameState)).not.toBe('BACKUP');
+}
 
 /** Pause and pick an option of the save menu. Must start from PLAYING. */
 async function saveMenu(page, optionIndex) {
@@ -30,16 +36,37 @@ async function saveToSlot(page, slot) {
     await state(page).toBe('PLAYING');
 }
 
+/** From PLAYING, open Load Game's slot screen: the slots, then the two backup rows. */
+async function slotScreen(page) {
+    await saveMenu(page, 1);
+    await state(page).toBe('RESTORE_SLOTS');
+}
+
+const BACK_UP = 3, RESTORE = 4;
+/** Move the cursor from the first slot to a row. */
+async function toRow(page, row) {
+    for (let i = 0; i < row; i++) await tap(page, 'ArrowDown');
+}
+
+/** The cursor must be on Back up. */
 async function backUp(page) {
-    const [download] = await Promise.all([page.waitForEvent('download'), click(page, 'Back up')]);
+    const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('KeyZ')]);
     expect(download.suggestedFilename()).toMatch(/^zcraft-saves-\d{4}-\d\d-\d\d\.json$/);
+    await state(page).toBe('BACKUP');
+    await dismiss(page);
     return readFile(await download.path(), 'utf8');
 }
 
+/** The cursor must be on Restore from backup. */
 async function pick(page, text) {
-    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), click(page, 'Restore from backup')]);
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('Enter')]);
     await chooser.setFiles(asFile(text));
+    await state(page).toBe('BACKUP');
 }
+
+// Playwright catches file pickers only while something listens, and turning that
+// on races the key press, so keep it on.
+test.beforeEach(({ page }) => { page.on('filechooser', () => {}); });
 
 test.describe('backup', () => {
     test.beforeEach(async ({ page }) => {
@@ -55,9 +82,10 @@ test.describe('backup', () => {
         const original = await readSlots(page);
         expect(original[1]).toBeNull();
 
-        await saveMenu(page, 2);
-        await state(page).toBe('BACKUP');
+        await slotScreen(page);
+        await toRow(page, BACK_UP);
         const file = await backUp(page);
+        await tap(page, 'ArrowDown');
 
         // One slot lost, one filled since, one changed since.
         const changed = JSON.stringify({ ...JSON.parse(original[2]), emeralds: 999 });
@@ -65,19 +93,16 @@ test.describe('backup', () => {
 
         await pick(page, file);
         await expect(page.locator('#backup li')).toHaveCount(3);
-        await click(page, 'Cancel');
+        await dismiss(page, 'Cancel');
         expect(await readSlots(page)).toEqual([null, changed, changed]);
 
         await pick(page, file);
         await click(page, 'Restore');
         expect(await readSlots(page)).toEqual(original);
 
-        await click(page, 'Back to game');
-        await state(page).toBe('SAVE_MENU');
-        await tap(page, 'KeyX');
-        await tap(page, 'ArrowRight', 20);
-        await saveMenu(page, 1);
+        await dismiss(page);
         await state(page).toBe('RESTORE_SLOTS');
+        await tap(page, 'ArrowDown'); // wraps to slot 1
         await tap(page, 'Enter');
         await state(page).toBe('PLAYING');
         const loaded = await readState(page);
@@ -88,37 +113,40 @@ test.describe('backup', () => {
     test('restores from the slot screen when every game is gone', async ({ page }) => {
         await saveToSlot(page, 0);
         const original = await readSlots(page);
-        await saveMenu(page, 2);
+        await slotScreen(page);
+        await toRow(page, BACK_UP);
         const file = await backUp(page);
 
         await writeSlots(page, [null, null, null]);
         await bootDebug(page);
         await tap(page, 'Enter');
         await state(page).toBe('NAME_ENTRY');
-        await tap(page, 'ArrowUp'); // wraps to Backup
-        await tap(page, 'Enter');
-        await state(page).toBe('BACKUP');
+        await toRow(page, RESTORE);
         await pick(page, file);
         await click(page, 'Restore');
         expect(await readSlots(page)).toEqual(original);
-        await click(page, 'Back to game');
+        await dismiss(page);
         await state(page).toBe('NAME_ENTRY');
     });
 
     test('refuses other files, and a failed write changes nothing', async ({ page }) => {
         await saveToSlot(page, 0);
         const original = await readSlots(page);
-        await saveMenu(page, 2);
+        await slotScreen(page);
+        await toRow(page, BACK_UP);
         const good = JSON.parse(await backUp(page));
-        const message = page.locator('.backup-message');
+        await tap(page, 'ArrowDown');
+        const message = page.locator('#backup');
 
         for (const bad of ['nonsense', 'null', '{"app":"rockid","version":1}']) {
             await pick(page, bad);
             await expect(message).toContainText("isn't a ZCraft backup");
+            await dismiss(page);
         }
         for (const slots of [undefined, [null, null, null], [{ name: 'A' }, null, null], [good.slots[0]]]) {
             await pick(page, JSON.stringify({ ...good, slots }));
             await expect(message).toContainText('damaged');
+            await dismiss(page);
         }
         expect(await readSlots(page)).toEqual(original);
 
@@ -137,16 +165,49 @@ test.describe('backup', () => {
         expect(await readSlots(page)).toEqual(original);
     });
 
-    test('works from the keyboard with the game keys', async ({ page }) => {
+    test('the game keys work the dialog, and the backup rows never save or load', async ({ page }) => {
         await saveToSlot(page, 0);
-        await saveMenu(page, 2);
-        await state(page).toBe('BACKUP');
-        await page.keyboard.press('ArrowDown');
-        const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('KeyZ')]);
+        const original = await readSlots(page);
+        await saveMenu(page, 0);
+        await state(page).toBe('SAVE_SLOTS');
+        await toRow(page, BACK_UP);
+        await page.waitForTimeout(50);
+        const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Enter')]);
         expect(download.suggestedFilename()).toContain('zcraft-saves-');
+        await state(page).toBe('BACKUP');
         await page.keyboard.press('KeyX');
-        await state(page).toBe('SAVE_MENU');
+        await state(page).toBe('SAVE_SLOTS');
         await page.waitForTimeout(100);
-        await state(page).toBe('SAVE_MENU'); // the same X doesn't close the menu too
+        await state(page).toBe('SAVE_SLOTS'); // the same X doesn't close the slots too
+        expect(await readSlots(page)).toEqual(original);
+    });
+});
+
+test.describe('backup on a touch screen', () => {
+    test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 760 } });
+
+    test('the on-screen A button opens the download and the file picker', async ({ page }) => {
+        await bootDebug(page);
+        await reachVillage(page);
+        await saveToSlot(page, 0);
+        const original = await readSlots(page);
+        const press = async (id) => { await page.tap(id); await page.waitForTimeout(60); };
+
+        await press('#btn-start');
+        await press('#btn-down');
+        await press('#btn-action');
+        await state(page).toBe('RESTORE_SLOTS');
+        for (let i = 0; i < BACK_UP; i++) await press('#btn-down');
+        const [download] = await Promise.all([page.waitForEvent('download'), page.tap('#btn-action')]);
+        const file = await readFile(await download.path(), 'utf8');
+        await page.tap('#backup button');
+
+        await writeSlots(page, [null, null, null]);
+        await press('#btn-down');
+        await page.waitForTimeout(6000); // no leftover activation from the earlier taps
+        const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.tap('#btn-action')]);
+        await chooser.setFiles(asFile(file));
+        await page.tap('.backup-danger');
+        expect(await readSlots(page)).toEqual(original);
     });
 });

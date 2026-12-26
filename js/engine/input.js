@@ -137,6 +137,18 @@ if (document.readyState === 'loading') {
 }
 
 export const input = {
+    // Calls fn on A or START, inside the browser's own event. The game reads a
+    // press a frame later, which is too late to open a file picker or share
+    // sheet, and on a touch screen browsers allow those only on release.
+    onConfirm(fn) {
+        window.addEventListener('keydown', (e) => {
+            if (!e.repeat && ['Enter', 'KeyZ', 'Space'].includes(e.code)) fn();
+        });
+        for (const btn of document.querySelectorAll('[data-key="KeyZ"], [data-key="Enter"]')) {
+            btn.addEventListener('touchend', fn);
+        }
+    },
+
     isDown(code) {
         return !!keys[code];
     },
@@ -172,8 +184,8 @@ export const input = {
         for (const key in justReleased) delete justReleased[key];
     },
 
-    // The Backup screen takes the keyboard, and with it the keyup for whatever
-    // key opened it, which would stay stuck down. Drop all held state.
+    // A dialog or file picker takes the keyboard, and with it the keyup for
+    // whatever key opened it, which would stay stuck down. Drop all held state.
     releaseAll() {
         for (const key in keys) delete keys[key];
         this.clear();
