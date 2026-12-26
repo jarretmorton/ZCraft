@@ -93,7 +93,7 @@ npx playwright install chromium   # one-time: fetch the browser
 npm test                          # runs the Playwright playtests
 ```
 
-The tests boot `zcraft.html?debug=1`, fire synthetic input through `window.__zcraft`, and assert against game state (level completability, item gating, no soft-locks). See [tests/](tests/) and the acceptance criteria in [docs/LEVEL_SPEC.md](docs/LEVEL_SPEC.md).
+The tests boot `zcraft.html?debug=1`, fire synthetic input through `window.__zcraft`, and assert against game state (level completability, item gating, no soft-locks). They also run on GitHub on every push and pull request (`.github/workflows/tests.yml`). See [tests/](tests/) and the acceptance criteria in [docs/LEVEL_SPEC.md](docs/LEVEL_SPEC.md).
 
 Each run starts and tears down its own server (no stale-server reuse). To run several checkouts in parallel (e.g. multiple level-author worktrees), give each a distinct port:
 
