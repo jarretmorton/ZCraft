@@ -8,7 +8,7 @@ It's a vanilla **ES-module browser game**: no framework, no build step, no bundl
 
 **[Play ZCraft →](https://jarretmorton.github.io/ZCraft/zcraft.html)** It runs in your browser, with nothing to install.
 
-> Current version: **1.3.1** (see the `VERSION` export in [js/main.js](js/main.js)).
+> Current version: **1.6.0** (see the `VERSION` export in [js/main.js](js/main.js)).
 
 <img width="1522" height="1337" alt="image" src="https://github.com/user-attachments/assets/2185b1bc-fa52-4343-b6af-023e4c1c7994" style="width: 50%;"/>
 <br><br>

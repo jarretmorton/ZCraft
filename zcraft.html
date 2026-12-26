@@ -20,6 +20,10 @@
     <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
     <meta name="theme-color" content="#1a1a2e">
+    <!-- The manifest makes the game installable (Chrome needs one, with 192 and
+         512px icons, to offer Install); its scope is this folder only, so it
+         claims none of the other apps on this origin. -->
+    <link rel="manifest" href="manifest.webmanifest">
 
     <link rel="stylesheet" href="css/style.css">
 </head>
