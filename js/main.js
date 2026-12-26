@@ -28,11 +28,12 @@ import { aabbOverlap } from './engine/collision.js';
 import { itemDefs } from './data/items.js';
 import { music } from './audio/music.js';
 import { saveSystem } from './systems/saveSystem.js';
-import { openBackupPanel } from './rendering/backupPanel.js';
+import { initBackup, backUp, restoreFromBackup } from './rendering/backupPanel.js';
+import { lastBackup } from './systems/backup.js';
 import { LEVELS, getLevel, levelIdFromFlags } from './world/levels.js';
 import { installDebugHook, debugEnabled } from './engine/debugHook.js';
 
-export const VERSION = '1.7.1';
+export const VERSION = '1.8.0';
 
 const TICK_RATE = 1000 / 60;
 let lastTime = 0;
@@ -114,15 +115,19 @@ let currentSaveSlot = 0;
 let playerName = '';
 
 // Name entry state
-const NAME_ENTRY_BACKUP_ROW = 3; // below the three slots, so lost games can come back before a new one starts
 let nameEntrySelectedSlot = 0;
 let nameEntryTyping = false;
 let nameEntryText = '';
 let nameEntryEraseSlot = -1; // >=0 when awaiting erase confirmation
 
-// Save menu state (pause → save/load/backup/cancel)
-const SAVE_MENU_OPTIONS = ['Save Game', 'Load Game', 'Backup', 'Cancel'];
+// Save menu state (pause → save/load/cancel)
+const SAVE_MENU_OPTIONS = ['Save Game', 'Load Game', 'Cancel'];
 let saveMenuOption = 0;
+
+// Every screen with the three slots has these two rows below them.
+const BACK_UP_ROW = 3;
+const RESTORE_BACKUP_ROW = 4;
+const SLOT_SCREEN_ROWS = 5;
 
 // Save/restore slot selection
 let selectedSlot = 0;
@@ -232,6 +237,7 @@ function currentFlags() {
 function init() {
     ctx = initRenderer();
     initCanvasInput();
+    initBackupRows();
     // Fire-and-forget: keeps saves from being evicted by Safari's 7-day cap.
     saveSystem.requestPersistence();
     installDebugHook({
@@ -429,7 +435,7 @@ function update() {
             break;
 
         case States.BACKUP:
-            break; // the Backup screen is HTML and handles itself
+            break; // the backup dialog is HTML and handles itself
     }
 }
 
@@ -2356,13 +2362,11 @@ function updateNameEntry() {
                 nameEntryEraseSlot = -1;
             }
         } else {
-            if (input.upPressed) nameEntrySelectedSlot = (nameEntrySelectedSlot - 1 + 4) % 4;
-            if (input.downPressed) nameEntrySelectedSlot = (nameEntrySelectedSlot + 1) % 4;
-            if (input.action || input.start) {
+            if (input.upPressed) nameEntrySelectedSlot = (nameEntrySelectedSlot - 1 + SLOT_SCREEN_ROWS) % SLOT_SCREEN_ROWS;
+            if (input.downPressed) nameEntrySelectedSlot = (nameEntrySelectedSlot + 1) % SLOT_SCREEN_ROWS;
+            if ((input.action || input.start) && nameEntrySelectedSlot < BACK_UP_ROW) {
                 const slots = saveSystem.getAllSlots();
-                if (nameEntrySelectedSlot === NAME_ENTRY_BACKUP_ROW) {
-                    openBackup();
-                } else if (slots[nameEntrySelectedSlot]) {
+                if (slots[nameEntrySelectedSlot]) {
                     performRestore(nameEntrySelectedSlot);
                 } else {
                     nameEntryTyping = true;
@@ -2397,8 +2401,6 @@ function updateSaveMenu() {
         } else if (saveMenuOption === 1) {
             saveSlotContext = 'restore';
             gameState.change(States.RESTORE_SLOTS);
-        } else if (saveMenuOption === 2) {
-            openBackup();
         } else {
             gameState.change(States.PLAYING);
         }
@@ -2409,9 +2411,9 @@ function updateSaveMenu() {
 }
 
 function updateSaveSlots() {
-    if (input.upPressed) selectedSlot = (selectedSlot - 1 + 3) % 3;
-    if (input.downPressed) selectedSlot = (selectedSlot + 1) % 3;
-    if (input.action || input.start) {
+    if (input.upPressed) selectedSlot = (selectedSlot - 1 + SLOT_SCREEN_ROWS) % SLOT_SCREEN_ROWS;
+    if (input.downPressed) selectedSlot = (selectedSlot + 1) % SLOT_SCREEN_ROWS;
+    if ((input.action || input.start) && selectedSlot < BACK_UP_ROW) {
         performSave(selectedSlot);
         gameState.change(States.PLAYING);
     }
@@ -2422,8 +2424,8 @@ function updateSaveSlots() {
 
 function updateRestoreSlots() {
     const slots = saveSystem.getAllSlots();
-    if (input.upPressed) selectedSlot = (selectedSlot - 1 + 3) % 3;
-    if (input.downPressed) selectedSlot = (selectedSlot + 1) % 3;
+    if (input.upPressed) selectedSlot = (selectedSlot - 1 + SLOT_SCREEN_ROWS) % SLOT_SCREEN_ROWS;
+    if (input.downPressed) selectedSlot = (selectedSlot + 1) % SLOT_SCREEN_ROWS;
     if (input.action || input.start) {
         if (slots[selectedSlot]) {
             performRestore(selectedSlot);
@@ -2434,14 +2436,34 @@ function updateRestoreSlots() {
     }
 }
 
-// Opens the Backup screen over the current one, and comes back to it.
-function openBackup() {
-    const from = gameState.current;
-    gameState.change(States.BACKUP);
-    input.releaseAll();
-    openBackupPanel(() => {
+// The slot screens' row under the cursor, or -1 on any other screen.
+function slotScreenRow() {
+    switch (gameState.current) {
+        case States.NAME_ENTRY: return nameEntryTyping || nameEntryEraseSlot >= 0 ? -1 : nameEntrySelectedSlot;
+        case States.SAVE_SLOTS:
+        case States.RESTORE_SLOTS: return selectedSlot;
+        default: return -1;
+    }
+}
+
+function initBackupRows() {
+    let from;
+    initBackup({
+        opened() {
+            from = gameState.current;
+            gameState.change(States.BACKUP);
+        },
+        closed() {
+            input.releaseAll();
+            gameState.change(from);
+        },
+    });
+    input.onConfirm(() => {
+        const row = slotScreenRow();
+        if (row < BACK_UP_ROW || transition.active) return;
+        if (row === BACK_UP_ROW) backUp();
+        else restoreFromBackup();
         input.releaseAll();
-        gameState.change(from);
     });
 }
 
@@ -2467,8 +2489,13 @@ function render() {
             renderRestoreSlots();
             break;
         case States.BACKUP:
-            if (gameState.previous === States.NAME_ENTRY) renderNameEntry();
-            else renderCurrentScene();
+            if (gameState.previous === States.NAME_ENTRY) {
+                renderNameEntry();
+            } else {
+                renderCurrentScene();
+                if (gameState.previous === States.SAVE_SLOTS) renderSaveSlots();
+                if (gameState.previous === States.RESTORE_SLOTS) renderRestoreSlots();
+            }
             break;
         case States.PLAYING:
         case States.DIALOGUE:
@@ -3187,15 +3214,7 @@ function renderNameEntrySlots() {
         }
     }
 
-    const backupSelected = nameEntrySelectedSlot === NAME_ENTRY_BACKUP_ROW;
-    const backupY = 32 + NAME_ENTRY_BACKUP_ROW * 33;
-    ctx.fillStyle = backupSelected ? '#2a2a50' : '#1e1e38';
-    ctx.fillRect(12, backupY, VIRTUAL_WIDTH - 24, 17);
-    ctx.strokeStyle = backupSelected ? '#ffcc00' : '#444';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(12, backupY, VIRTUAL_WIDTH - 24, 17);
-    ctx.fillStyle = backupSelected ? '#ffcc00' : '#888';
-    drawSmallText(ctx, 'Backup', 18, backupY + 6);
+    renderBackupRows(12, 132, VIRTUAL_WIDTH - 24, nameEntrySelectedSlot);
 
     ctx.fillStyle = '#555';
     if (nameEntryEraseSlot >= 0) {
@@ -3271,7 +3290,7 @@ function renderOnscreenKeyboard() {
 }
 
 function renderSaveMenu() {
-    const menuW = 122, menuH = 94;
+    const menuW = 122, menuH = 80;
     const menuX = VIRTUAL_WIDTH / 2 - menuW / 2;
     const menuY = VIRTUAL_HEIGHT / 2 - menuH / 2;
 
@@ -3366,8 +3385,28 @@ function renderSlotPicker(slots, title, restoreMode, footer) {
         }
     }
 
+    renderBackupRows(boxX + 6, boxY + 116, boxW - 12, selectedSlot);
+
     ctx.fillStyle = '#555';
     drawSmallText(ctx, footer, boxX + 6, boxY + boxH - 12);
+}
+
+function renderBackupRows(x, y, w, selectedRow) {
+    const rows = [[BACK_UP_ROW, 'Back up'], [RESTORE_BACKUP_ROW, 'Restore from backup']];
+    for (const [row, label] of rows) {
+        const rowY = y + (row - BACK_UP_ROW) * 20;
+        const isSelected = row === selectedRow;
+        ctx.fillStyle = isSelected ? '#2a2a50' : '#1e1e38';
+        ctx.fillRect(x, rowY, w, 16);
+        ctx.strokeStyle = isSelected ? '#ffcc00' : '#444';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x, rowY, w, 16);
+        ctx.fillStyle = isSelected ? '#ffcc00' : '#aaa';
+        drawSmallText(ctx, label, x + 6, rowY + 5);
+    }
+    const last = 'Last: ' + lastBackup();
+    ctx.fillStyle = '#888';
+    drawSmallText(ctx, last, x + w - 6 - last.length * 6, y + 5);
 }
 
 function renderDeathScreen() {

@@ -30,12 +30,13 @@ function looksLikeSave(data) {
 export function makeBackup(now = new Date()) {
     const slots = saveSystem.getAllSlots();
     if (!slots.some(Boolean)) {
-        throw new Error('There are no saved games yet. Go back and choose Save Game first.');
+        throw new Error('There are no saved games yet. Save a game first.');
     }
     const day = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
     return {
         name: `${APP}-saves-${day}.json`,
         text: JSON.stringify({ app: APP, version: BACKUP_VERSION, exportedAt: now.toISOString(), slots }, null, 1) + '\n',
+        holds: listGames(slots),
     };
 }
 
@@ -86,14 +87,10 @@ function replaceAll(slots, before) {
     }
 }
 
-export function savedGames() {
-    return listGames(saveSystem.getAllSlots()) || 'none';
-}
-
 export function lastBackup() {
     let when = null;
     try { when = localStorage.getItem(LAST_KEY); } catch { /* private mode */ }
-    return when ? new Date(when).toLocaleString() : 'never';
+    return when ? new Date(when).toLocaleDateString() : 'never';
 }
 
 export function noteBackup(now = new Date()) {
