@@ -3,7 +3,8 @@ const justPressed = {};
 const justReleased = {};
 
 window.addEventListener('keydown', (e) => {
-    if (!keys[e.code]) {
+    // A repeat is a key still held since another screen had the keyboard.
+    if (!keys[e.code] && !e.repeat) {
         justPressed[e.code] = true;
     }
     keys[e.code] = true;
@@ -171,8 +172,8 @@ export const input = {
         for (const key in justReleased) delete justReleased[key];
     },
 
-    // A modal prompt() can swallow the keyup for whatever key opened it,
-    // leaving that key stuck down forever. Drop all held state afterwards.
+    // The Backup screen takes the keyboard, and with it the keyup for whatever
+    // key opened it, which would stay stuck down. Drop all held state.
     releaseAll() {
         for (const key in keys) delete keys[key];
         this.clear();
