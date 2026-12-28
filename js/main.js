@@ -33,7 +33,7 @@ import { lastBackup } from './systems/backup.js';
 import { LEVELS, getLevel, levelIdFromFlags } from './world/levels.js';
 import { installDebugHook, debugEnabled } from './engine/debugHook.js';
 
-export const VERSION = '1.8.2';
+export const VERSION = '1.8.3';
 
 const TICK_RATE = 1000 / 60;
 let lastTime = 0;
@@ -2539,12 +2539,11 @@ function renderTitle() {
 
     drawTitle(ctx, 50);
     ctx.fillStyle = '#aaa';
-    drawSmallText(ctx, 'Zelda/Minecraft mashup by', VIRTUAL_WIDTH / 2 - 75, 88);
-    drawSmallText(ctx, 'J, V, A... and also Claude', VIRTUAL_WIDTH / 2 - 78, 97);
+    drawSmallText(ctx, 'Zelda & Minecraft mashup game', VIRTUAL_WIDTH / 2 - 87, 90);
 
     // Version number below subtitle
     ctx.fillStyle = '#555';
-    drawSmallText(ctx, 'v' + VERSION, VIRTUAL_WIDTH / 2 - 12, 108);
+    drawSmallText(ctx, 'v' + VERSION, VIRTUAL_WIDTH / 2 - 18, 108);
 
     if (Math.floor(titleTimer / 30) % 2 === 0) {
         ctx.fillStyle = '#fff';
@@ -3453,6 +3452,7 @@ const FONT = {
     ',': [0x00,0x00,0x00,0x18,0x30,0x00], "'": [0x18,0x18,0x00,0x00,0x00,0x00],
     '/': [0x06,0x0C,0x18,0x30,0x60,0x00], '(': [0x0C,0x18,0x18,0x18,0x0C,0x00],
     ')': [0x30,0x18,0x18,0x18,0x30,0x00], '+': [0x00,0x18,0x7E,0x18,0x00,0x00],
+    '&': [0x78,0xCC,0x78,0xCE,0x7B,0x00],
 };
 
 export function drawSmallText(ctx, text, x, y, color) {

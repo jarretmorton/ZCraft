@@ -1,7 +1,7 @@
 {
   "name": "ZCraft",
   "short_name": "ZCraft",
-  "description": "A top-down adventure that mixes Zelda-style dungeons with Minecraft-style blocks.",
+  "description": "Zelda & Minecraft mashup game",
   "start_url": "./zcraft.html",
   "scope": "./",
   "display": "standalone",

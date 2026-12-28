@@ -2,11 +2,11 @@
 
 <img width="120" height="120" alt="ZCraft icon" src="icon.svg"/>
 
-**A top-down adventure that mixes Zelda-style dungeons with Minecraft-style blocks**
+**Zelda & Minecraft mashup game**
 
 **[Play ZCraft →](https://jarretmorton.github.io/ZCraft/zcraft.html)** It runs in your browser, with nothing to install.
 
-ZCraft is built as a family project (a parent and kids) and as a hands-on multi-agent development exercise. All graphics are drawn by code on a `<canvas>` (flat-shaded 32px tiles and simple sprites), with no framework and no build step.
+ZCraft is a top-down adventure that mixes Zelda-style dungeons with Minecraft-style blocks. It's built as a family project (a parent and kids) and as a hands-on multi-agent development exercise. All graphics are drawn by code on a `<canvas>` (flat-shaded 32px tiles and simple sprites), with no framework and no build step.
 
 <img width="1522" height="1337" alt="image" src="https://github.com/user-attachments/assets/2185b1bc-fa52-4343-b6af-023e4c1c7994" style="width: 50%;"/>
 <br><br>
