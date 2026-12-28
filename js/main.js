@@ -33,7 +33,7 @@ import { lastBackup } from './systems/backup.js';
 import { LEVELS, getLevel, levelIdFromFlags } from './world/levels.js';
 import { installDebugHook, debugEnabled } from './engine/debugHook.js';
 
-export const VERSION = '1.8.3';
+export const VERSION = '1.8.4';
 
 const TICK_RATE = 1000 / 60;
 let lastTime = 0;
