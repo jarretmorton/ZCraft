@@ -4,7 +4,7 @@
 
 **Zelda & Minecraft mashup game**
 
-**[Play ZCraft →](https://jarretmorton.github.io/ZCraft/zcraft.html)** It runs in your browser, with nothing to install.
+**[Play ZCraft →](https://jarretmorton.github.io/ZCraft/)** It runs in your browser, with nothing to install.
 
 ZCraft is a top-down adventure that mixes Zelda-style dungeons with Minecraft-style blocks. It's built as a family project (a parent and kids) and as a hands-on multi-agent development exercise. All graphics are drawn by code on a `<canvas>` (flat-shaded 32px tiles and simple sprites), with no framework and no build step.
 
@@ -84,6 +84,7 @@ ZCRAFT_PORT=8131 npm test
 
 ```
 zcraft.html              Entry point (loads js/main.js as a module)
+index.html               Forwards the short link (.../ZCraft/) to zcraft.html
 css/style.css            Layout + responsive touch-control styling
 js/
   main.js                Game loop, state machine, level dispatch, save/load

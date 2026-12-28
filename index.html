@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ZCraft</title>
+  <meta name="description" content="Zelda &amp; Minecraft mashup game">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="icon.svg">
+  <!--
+    Only forwards, so the short link (ZCraft/) opens the app. The app stays in zcraft.html: installed copies and saved
+    links point there. The script keeps anything after ? or #, and replace() keeps Back working.
+  -->
+  <script>location.replace('zcraft.html' + location.search + location.hash);</script>
+  <noscript><meta http-equiv="refresh" content="0; url=zcraft.html"></noscript>
+</head>
+<body>
+  <p><a href="zcraft.html">Open ZCraft</a></p>
+</body>
+</html>
